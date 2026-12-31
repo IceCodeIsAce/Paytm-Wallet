@@ -1,7 +1,7 @@
 const { Router } = require("express");
 const { randomUUID } = require("node:crypto");
 const mongoose = require("mongoose");
-const { authMiddleware } = require("../middleware");
+const { authMiddleware } = require("../authMiddleware");
 const { User, Account, Transfer } = require("../db");
 const { route, fail } = require("../http");
 const router = Router();

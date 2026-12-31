@@ -4,7 +4,7 @@ const { Router } = require("express");
 const jwt = require("jsonwebtoken");
 const { User, Account } = require("../db");
 const { JWT_SECRET } = require("../config");
-const { authMiddleware } = require("../middleware");
+const { authMiddleware } = require("../authMiddleware");
 const { hashPassword, passwordMatches } = require("../passwords");
 const { route, fail } = require("../http");
 

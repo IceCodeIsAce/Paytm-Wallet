@@ -5,7 +5,7 @@ const jwt = require("jsonwebtoken");
 const { User, Account, Transfer, DemoLimit } = require("../db");
 const { JWT_SECRET } = require("../config");
 const { route, fail } = require("../http");
-const { authMiddleware } = require("../middleware");
+const { authMiddleware } = require("../authMiddleware");
 
 const router = Router();
 const openingBalance = 1000000;
