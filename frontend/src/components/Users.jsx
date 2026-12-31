@@ -1,68 +1,33 @@
 import { useEffect, useState } from "react";
-import { Button } from "./Button";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { api, messageFor } from "../api";
+import { fullName, initials } from "../wallet";
 
-export const Users = ({ currentUserId }) => {
-    const [users, setUsers] = useState([]);
+export const Users = () => {
+    const [users, setUsers] = useState(null);
     const [filter, setFilter] = useState("");
-
+    const [error, setError] = useState("");
     useEffect(() => {
-        axios.get("http://localhost:3000/api/v1/user/bulk?filter=" + filter)
-            .then(response => {
-                setUsers(response.data.user);
-            })
-            .catch(error => {
-                console.error("Error fetching users:", error);
-            });
+        const controller = new AbortController();
+        setError("");
+        setUsers(null);
+        const timer = setTimeout(() => {
+            api.get("/user/bulk", { params: { filter }, signal: controller.signal })
+                .then(response => setUsers(response.data.user))
+                .catch(err => { if (!controller.signal.aborted) setError(messageFor(err)); });
+        }, filter ? 120 : 0);
+        return () => { clearTimeout(timer); controller.abort(); };
     }, [filter]);
-
-    return (
-        <>
-            <div className="font-bold mt-6 text-2xl">
-                Users:
-            </div>
-            <div className="my-2">
-                <input 
-                    onChange={(e) => setFilter(e.target.value)} 
-                    type="text" 
-                    placeholder="Search users..." 
-                    className="w-full px-2 py-1 border rounded border-slate-200"
-                />
-            </div>
-            <div>
-                {users.map(user => (
-                    <User key={user._id} user={user} currentUserId={currentUserId} />
-                ))}
-            </div>
-        </>
-    );
+    return <section className="directory" aria-labelledby="contacts">
+        <h2 id="contacts">Recipients</h2>
+        <input id="recipient-search" aria-label="Search recipients" type="search" placeholder="Search by name" maxLength={100}
+            value={filter} onChange={e => setFilter(e.target.value)} />
+        {error ? <p role="alert">{error}</p> : !users ? <p role="status">Finding recipients…</p> : users.length === 0 ?
+            <p className="muted">{filter ? "No matching recipients." : "No other wallets yet."}</p> :
+            <ul className="contacts">{users.map(user => <li key={user._id}>
+                <Link to={"/send?id=" + user._id} aria-label={"Send money to " + fullName(user)}>
+                    <span className="initials" aria-hidden="true">{initials(user)}</span>
+                    <span>{fullName(user)}</span><span className="row-arrow" aria-hidden="true">↗</span>
+                </Link></li>)}</ul>}
+    </section>;
 };
-
-function User({ user, currentUserId }) {
-    const navigate = useNavigate();
-
-    return (
-        <div className="flex justify-between mb-4 p-2 border-b border-slate-200">
-            <div className="flex">
-                <div className="rounded-full h-12 w-12 bg-slate-200 flex justify-center items-center mr-2">
-                    <span className="text-xl font-semibold">{user.firstName[0]}</span>
-                </div>
-                <div className="flex flex-col justify-center">
-                    <div>
-                        {user.firstName} {user.lastName}
-                    </div>
-                </div>
-            </div>
-
-            <div className="flex flex-col justify-center">
-                {user._id !== currentUserId && (
-                    <Button 
-                        onClick={() => navigate("/send?id=" + user._id + "&name=" + user.firstName)} 
-                        label="Send Money" 
-                    />
-                )}
-            </div>
-        </div>
-    );
-}

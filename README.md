@@ -1,138 +1,65 @@
-# Paytm Wallet
+# Fold Wallet
 
-A full-stack digital wallet application inspired by modern payment platforms. The application allows users to securely manage their wallet, discover other users, and perform peer-to-peer money transfers through a responsive web interface.
+A portfolio edition of the Paytm Wallet project, built with React, Tailwind CSS, Express and MongoDB. All balances are simulated and stored in integer paise.
 
-## Features
+Choose **Try Live Demo** to open a private wallet with ₹10,000 and five fictional recipients. Search by name, enter an amount, review the payment and confirm it. The receipt and both wallets’ transaction histories come from the same database transaction as the balance updates. Registered users can sign in, manage their profiles and transfer to other registered users.
 
-- User Registration and Authentication
-- Secure Login System
-- Wallet Balance Management
-- User Search and Discovery
-- Peer-to-Peer Money Transfers
-- Transaction Processing
-- Protected Backend APIs
-- Responsive Frontend Interface
+## Run locally
 
-## Tech Stack
+Use Node.js 22.12 or later and npm. From the repository root:
 
-### Frontend
-
-- React.js
-- JavaScript
-- HTML5
-- CSS3
-
-### Backend
-
-- Node.js
-- Express.js
-
-### Database
-
-- MongoDB
-
-## Project Structure
-
-```text
-Paytm-Wallet/
-│
-├── backend/
-│   ├── routes/
-│   ├── middleware/
-│   ├── db/
-│   └── ...
-│
-├── frontend/
-│   ├── src/
-│   ├── components/
-│   └── ...
-│
-└── README.md
+```sh
+npm run setup
+npm run db
 ```
 
-## Architecture
+Leave the database running. In a second terminal:
 
-```text
-React.js Frontend
-        │
-        │ HTTP / REST API
-        ▼
-Node.js + Express.js Backend
-        │
-        │ Database Operations
-        ▼
-MongoDB Database
+```sh
+npm start
 ```
 
-## How It Works
+Open [Fold Wallet](http://localhost:3000). Setup installs locked dependencies and creates a private `backend/.env` with a random JWT secret. The database launcher uses `mongod` on PATH or the existing `.wallet-local/mongod.exe` on Windows. Wallet data persists in `.wallet-local/data`. For a new machine, install MongoDB Community Server 8 or use an existing replica set.
 
-1. Users create an account and authenticate securely.
-2. The backend validates requests and manages authenticated sessions.
-3. Wallet balances are stored and managed through MongoDB.
-4. Users can search for other registered users.
-5. Money transfers are processed through backend APIs.
-6. Wallet balances are updated after successful transactions.
+To use Atlas, set `MONGO_URI` in `backend/.env` to a replica-set connection string including the database name, then run `npm start`. The older `mongo_string` setting is also supported. A standalone MongoDB server cannot execute multi-document transfers.
 
-## Installation
+## Development
 
-### Clone the Repository
+With MongoDB running, use two terminals for hot reload:
 
-```bash
-git clone https://github.com/IceCodeIsAce/Paytm-Wallet.git
-cd Paytm-Wallet
+```sh
+npm run dev --prefix backend
+npm run dev --prefix frontend
 ```
 
-### Backend Setup
+Vite prints the frontend URL and proxies API calls to the backend port. To run checks:
 
-```bash
-cd backend
-npm install
-npm run dev
+```sh
+npm run lint
+npm test
+npm run build
 ```
 
-### Frontend Setup
+Tests create and remove their own database. Set `WALLET_TEST_MONGO_URI` to use a different test replica set.
 
-Open another terminal:
+## Demo lifecycle
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+Each session has its own user, wallets and receipts. The API limits discovery and transfers to the same session. Registered wallets use a separate directory. Exit deletes the demo data immediately. Sessions expire after one hour, and MongoDB TTL indexes clean up abandoned data. Reset restores the opening balances and clears that session’s history.
 
-### Environment Variables
+Creation is capped at 12 sessions per client address and 300 sessions overall per hourly window. A session can complete 100 transfers and resets combined. Transfer requests from the UI include a unique reference so a retry returns the original receipt.
 
-Create a `.env` file inside the `backend` folder and add the required environment variables:
+## Separate frontend and API hosting
 
-```env
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_secret_key
-PORT=5000
-```
+The local server serves the production frontend and API together. For separate hosting, use `frontend` as the Vite project root and `backend` as the Express API project root. The frontend includes a SPA fallback and the backend includes a serverless API entry point with a reusable database connection.
 
-## Future Improvements
+| Setting | Location | Purpose |
+| --- | --- | --- |
+| `MONGO_URI` | Backend | Replica-set URI with a database name |
+| `JWT_SECRET` | Backend | Private token signing secret |
+| `PORT` | Backend | Local port, default 3000 |
+| `CORS_ORIGINS` | Backend | Comma-separated exact frontend origins for cross-origin browser access |
+| `VITE_API_URL` | Frontend | API base URL including `/api/v1`, defaults to the same origin |
 
-- Transaction History
-- Payment Gateway Integration
-- Email Notifications
-- Enhanced Security Features
-- Mobile Optimization
-- Production Deployment
+Only the public API URL belongs in the frontend environment. See each project’s `.env.example` for configuration. The app requires a database user with permission to manage its collections, transactions and indexes.
 
-## Learning Outcomes
-
-Through this project, I gained experience with:
-
-- Full-Stack Web Development
-- React.js Frontend Development
-- REST API Development
-- Node.js and Express.js
-- MongoDB Database Integration
-- Authentication and Authorization
-- Client-Server Communication
-- Transaction Handling
-- Git and GitHub Version Control
-
-## Author
-
-**Tarush Dixit**
+**Author** · Tarush Dixit

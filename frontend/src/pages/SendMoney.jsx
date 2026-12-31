@@ -1,98 +1,80 @@
-import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import axios from "axios";
+import PropTypes from "prop-types";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { api, messageFor } from "../api";
+import { money, fullName, initials, dateTime } from "../wallet";
+import { Appbar } from "../components/Appbar";
 
 export const SendMoney = () => {
-    const [searchParams] = useSearchParams();
-    const id = searchParams.get("id");
-    const name = searchParams.get("name");
-    const [amount, setAmount] = useState(0);
-    const [done, setDone] = useState(false); // Loading state
-    const [error, setError] = useState(null); // Error state
-    const navigate = useNavigate();
-
-    const handleTransfer = async () => {
-        if (amount <= 0) {
-            alert("Please enter a valid amount.");
-            return;
-        }
-
-        setDone(true); // Start loading
-        setError(null); // Reset error
-
-        const data = JSON.stringify({
-            to: id,
-            amount: (amount*100),
-        });
-
-        const config = {
-            method: "post",
-            maxBodyLength: Infinity,
-            url: "http://localhost:3000/api/v1/account/transfer",
-            headers: {
-                Authorization: "Bearer " + localStorage.getItem("token"),
-                "Content-Type": "application/json",
-            },
-            data: data,
-        };
-
-        try {
-            await axios.request(config);
-            alert("Transfer successful!");
-            navigate("/dashboard");
-        } catch (err) {
-            console.error("Error transferring:", err);
-            setError("Failed to transfer money. Please try again.");
-        } finally {
-            setDone(false); // End loading
-        }
-    };
-
-    return (
-        <div className="flex justify-center h-screen bg-gray-100">
-            <div className="h-full flex flex-col justify-center">
-                <div className="border h-min text-card-foreground max-w-md p-4 space-y-8 w-96 bg-white shadow-lg rounded-lg">
-                    <div className="flex flex-col space-y-1.5 p-6">
-                        <h2 className="text-3xl font-bold text-center">Send Money</h2>
-                    </div>
-                    <div className="p-6">
-                        <div className="flex items-center space-x-4">
-                            <div className="w-12 h-12 rounded-full bg-green-500 flex items-center justify-center">
-                                <span className="text-2xl text-white">{name[0].toUpperCase()}</span>
-                            </div>
-                            <h3 className="text-2xl font-semibold">{name}</h3>
-                        </div>
-                        <div className="space-y-4">
-                            <div className="space-y-2">
-                                <label
-                                    className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                                    htmlFor="amount"
-                                >
-                                    Amount (in Rs)
-                                </label>
-                                <input
-                                    type="number"
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                    id="amount"
-                                    placeholder="Enter amount"
-                                    value={amount}
-                                    onChange={(e) => setAmount(e.target.value)}
-                                />
-                            </div>
-                            {error && (
-                                <div className="text-red-500 text-sm">{error}</div>
-                            )}
-                            <button
-                                onClick={handleTransfer}
-                                disabled={done} // Disable button while loading
-                                className="justify-center rounded-md text-sm font-medium ring-offset-background transition-colors h-10 px-4 py-2 w-full bg-green-500 text-white"
-                            >
-                                {done ? "Processing..." : "Initiate Transfer"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
+    const [params] = useSearchParams();
+    const id = params.get("id");
+    return id ? <TransferForm key={id} id={id} /> : <Navigate to="/dashboard" replace />;
 };
+
+function TransferForm({ id }) {
+    const [details, setDetails] = useState(null);
+    const [amount, setAmount] = useState("");
+    const [paise, setPaise] = useState(null);
+    const [receipt, setReceipt] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const reference = useRef(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        const config = { signal: controller.signal };
+        Promise.all([api.get("/user/recipient/" + encodeURIComponent(id), config), api.get("/account/balance", config)])
+            .then(([recipient, wallet]) => setDetails({ user: recipient.data.user, balance: wallet.data.balance }))
+            .catch(err => { if (!controller.signal.aborted) setError(messageFor(err)); });
+        return () => controller.abort();
+    }, [id]);
+
+    function review(event) {
+        event.preventDefault();
+        const [whole, fraction = ""] = amount.trim().split(".");
+        const value = Number(whole + fraction.padEnd(2, "0"));
+        if (!/^\d*(?:\.\d{1,2})?$/.test(amount.trim()) || !Number.isSafeInteger(value) || value < 1) {
+            setError("Enter a positive amount with up to two decimal places."); return;
+        }
+        if (value > details.balance) { setError("Insufficient balance."); return; }
+        setError("");
+        setPaise(value);
+        if (reference.current?.amount !== value) reference.current = { amount: value, key: Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-") };
+    }
+    async function confirm() {
+        setBusy(true); setError("");
+        try {
+            const { data } = await api.post("/account/transfer", { to: id, amount: paise },
+                { headers: { "Idempotency-Key": reference.current.key } });
+            setReceipt({ ...data.receipt, balance: data.balance });
+        } catch (err) { setError(messageFor(err)); }
+        finally { setBusy(false); }
+    }
+    return <><Appbar /><main className="narrow">
+        <Link className="back" to="/dashboard">← Wallet overview</Link>
+        <section className="sheet">
+            <p className="overline">{receipt ? "Transaction receipt" : paise ? "Transfer review" : "Wallet transfer"}</p>
+            <h1>{receipt ? "Payment sent" : paise ? "Review payment" : "Send money"}</h1>
+            {error && <p role="alert">{error}</p>}
+            {!details ? !error && <p role="status">Loading recipient…</p> : <>
+                {receipt ? <>
+                    <p className="receipt-amount">{money(receipt.amount)}</p>
+                    <dl className="details"><div><dt>Sent to</dt><dd>{receipt.otherParty}</dd></div>
+                    <div><dt>Available balance</dt><dd>{money(receipt.balance)}</dd></div><div><dt>Date</dt><dd>{dateTime(receipt.date)}</dd></div><div><dt>Reference</dt><dd className="mono">{receipt.id}</dd></div></dl>
+                    <Link className="btn primary wide" to="/dashboard" replace>Back to wallet</Link>
+                </> : <>
+                    <div className="recipient-line"><span className="initials">{initials(details.user)}</span><div><small>Recipient</small><strong>{fullName(details.user)}</strong></div></div>
+                    {paise ? <>
+                        <dl className="details"><div><dt>Amount</dt><dd>{money(paise)}</dd></div><div><dt>Balance after transfer</dt><dd>{money(details.balance - paise)}</dd></div></dl>
+                        <button className="btn primary wide" onClick={confirm} disabled={busy}>{busy ? "Sending…" : "Confirm transfer"}</button>
+                        <button className="text-btn edit" disabled={busy} onClick={() => { setPaise(null); setError(""); }}>Edit amount</button>
+                    </> : <form onSubmit={review}>
+                        <label className="field">Amount (INR)<input inputMode="decimal" placeholder="0.00" value={amount}
+                            onChange={e => setAmount(e.target.value)} required maxLength={18} /></label>
+                        <p className="balance-note">Available balance <strong>{money(details.balance)}</strong></p>
+                        <button className="btn primary wide" type="submit">Review transfer <span aria-hidden="true">→</span></button>
+                    </form>}
+                </>}
+            </>}
+        </section></main></>;
+}
+TransferForm.propTypes = { id: PropTypes.string.isRequired };

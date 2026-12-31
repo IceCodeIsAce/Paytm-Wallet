@@ -1,27 +1,24 @@
-const { JWT_SECRET } = require("./config");
 const jwt = require("jsonwebtoken");
+const { JWT_SECRET } = require("./config");
+const { User } = require("./db");
+const { route, fail } = require("./http");
 
-//a middleware to authenticate the json web token 
-const authMiddleware = (req, res, next) => {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(403).json({});
+const authMiddleware = route(async (req, res, next) => {
+    const match = /^Bearer (\S+)$/.exec(req.get("Authorization") || "");
+    if (!match) fail(401, "Please sign in.");
+    let payload;
+    try {
+        payload = jwt.verify(match[1], JWT_SECRET, { algorithms: ["HS256"] });
+    } catch {
+        fail(401, "Your session has expired. Please sign in.");
     }
-
-    const token = authHeader.split(' ')[1];
-
-    try { 
-        const decoded = jwt.verify(token, JWT_SECRET);
-
-        req.userId = decoded.userId;
-
-        next();
-    } catch (err) {
-        return res.status(403).json({});
+    if (!/^[a-f\d]{24}$/i.test(payload.userId)) fail(401, "Please sign in again.");
+    req.user = await User.findById(payload.userId);
+    if (!req.user || (req.user.demoId && (!req.user.demoId.equals(req.user._id) || req.user.expiresAt <= new Date()))) {
+        fail(401, "Please sign in again.");
     }
-};
+    req.userId = payload.userId;
+    next();
+});
 
-module.exports = {
-    authMiddleware
-} 
+module.exports = { authMiddleware };
